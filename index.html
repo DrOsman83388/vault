@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#0f172a" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <title>Мой Сейф</title>
+  <style>
+    :root {
+      --bg: #0f172a; --card: #1e293b; --input: #0b1120; --text: #f8fafc;
+      --muted: #94a3b8; --accent: #3b82f6; --danger: #ef4444; --success: #10b981; --border: #334155;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); padding: 16px; padding-bottom: 90px; }
+    h2, h3 { margin: 0 0 12px 0; font-weight: 600; }
+    .container { max-width: 600px; margin: 0 auto; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 14px; margin-bottom: 12px; }
+    input { width: 100%; background: var(--input); color: var(--text); border: 1px solid var(--border); border-radius: 10px; padding: 12px; font-size: 15px; margin-bottom: 10px; outline: none; }
+    input:focus { border-color: var(--accent); }
+    button { background: var(--accent); color: #fff; border: none; border-radius: 10px; padding: 12px 16px; font-size: 15px; font-weight: 500; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+    button:active { transform: scale(0.98); }
+    button.secondary { background: #334155; }
+    button.danger { background: var(--danger); }
+    button.success { background: var(--success); }
+    button.sm { padding: 7px 11px; font-size: 13px; border-radius: 8px; }
+    .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    .between { justify-content: space-between; }
+    .field-row { display: flex; justify-content: space-between; align-items: center; background: var(--input); padding: 8px 10px; border-radius: 8px; margin-top: 6px; border: 1px solid #1e293b; }
+    .field-info { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 72%; }
+    .field-label { font-size: 11px; color: var(--muted); display: block; }
+    .field-val { font-size: 14px; font-family: monospace; }
+    .tag { background: #1d4ed833; color: #60a5fa; border: 1px solid #1d4ed866; padding: 2px 8px; border-radius: 6px; font-size: 12px; margin-left: 6px; }
+    .fab { position: fixed; bottom: 20px; right: 20px; width: 58px; height: 58px; border-radius: 50%; font-size: 28px; box-shadow: 0 8px 20px rgba(0,0,0,0.5); z-index: 50; }
+    .modal { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.8); z-index: 100; padding: 16px; overflow-y: auto; align-items: center; justify-content: center; }
+    .modal.open { display: flex; }
+    .modal-box { background: var(--card); width: 100%; max-width: 500px; border-radius: 16px; padding: 18px; border: 1px solid var(--border); }
+    .toast { position: fixed; top: 16px; left: 50%; transform: translateX(-50%); background: #10b981; color: #fff; padding: 10px 18px; border-radius: 99px; font-size: 14px; font-weight: 500; z-index: 200; display: none; box-shadow: 0 4px 12px rgba(0,0,0,0.4); }
+    .hidden { display: none !important; }
+    a.ext-link { color: #60a5fa; font-size: 13px; text-decoration: none; display: inline-block; margin-top: 8px; }
+  </style>
+</head>
+<body>
+<div id="toast" class="toast"></div>
+<div class="container">
+  <div id="lockScreen" class="card" style="margin-top: 40px;">
+    <h2>🔐 Вход в сейф</h2>
+    <p style="color: var(--muted); font-size: 14px; margin-bottom: 14px;">Мастер-пароль нигде не сохраняется. Он расшифровывает данные локально.</p>
+    <input type="password" id="masterPass" placeholder="Введите мастер-пароль" />
+    <div class="row">
+      <button style="flex:1" onclick="unlockVault()">Открыть сейф</button>
+      <button class="secondary" onclick="openSettings()">⚙️ Gist</button>
+    </div>
+  </div>
+  <div id="mainScreen" class="hidden">
+    <div class="row between" style="margin-bottom: 12px;">
+      <h2 style="margin:0;">🛡️ Мой Сейф</h2>
+      <div class="row">
+        <button class="secondary sm" onclick="syncFromGist()">☁️⬇️</button>
+        <button class="success sm" onclick="syncToGist()">☁️⬆️</button>
+        <button class="secondary sm" onclick="openSettings()">⚙️</button>
+        <button class="danger sm" onclick="lockVault()">🔒</button>
+      </div>
+    </div>
+    <input type="search" id="searchInput" placeholder="🔍 Поиск по названию, логину, ID, тегу..." oninput="renderItems()" />
+    <div class="row" style="margin-bottom: 12px;">
+      <label class="secondary sm" style="cursor:pointer; border-radius:8px; padding:7px 11px; background:#334155; font-size:13px;">
+        📥 Импорт закладок Chrome (.html)
+        <input type="file" accept=".html" style="display:none;" onchange="importBookmarks(event)" />
+      </label>
+      <span id="counter" style="color:var(--muted); font-size:13px;"></span>
+    </div>
+    <div id="itemsList"></div>
+  </div>
+</div>
+<button id="addBtn" class="fab hidden" onclick="openEditor()">+</button>
+<div id="editorModal" class="modal">
+  <div class="modal-box">
+    <h3 id="editorTitle">Новая запись</h3>
+    <input type="hidden" id="editId" />
+    <input type="text" id="fName" placeholder="Название (например: Telegram Bot, GitHub)" />
+    <input type="text" id="fTag" placeholder="Тег / Папка (например: Telegram, Сайты, API)" />
+    <input type="text" id="fLogin" placeholder="Логин / Email / Username" />
+    <input type="text" id="fPass" placeholder="Пароль" />
+    <input type="text" id="fToken" placeholder="Токен / API Ключ" />
+    <input type="text" id="fUid" placeholder="ID (Chat ID, User ID, App ID)" />
+    <input type="url" id="fUrl" placeholder="Ссылка (https://...)" />
+    <div class="row between" style="margin-top: 8px;">
+      <button class="secondary" onclick="closeModal('editorModal')">Отмена</button>
+      <button onclick="saveItem()">Сохранить</button>
+    </div>
+  </div>
+</div>
+<div id="settingsModal" class="modal">
+  <div class="modal-box">
+    <h3>☁️ Синхронизация GitHub Gist</h3>
+    <input type="password" id="ghToken" placeholder="GitHub Token (ghp_...)" />
+    <input type="text" id="ghGistId" placeholder="Gist ID (из ссылки на secret gist)" />
+    <div class="row between">
+      <button class="secondary" onclick="closeModal('settingsModal')">Закрыть</button>
+      <button onclick="saveSettings()">Сохранить</button>
+    </div>
+  </div>
+</div>
+<script>
+  let vaultData = [], currentPassword = "", revealedIds = new Set();
+  const GIST_API = ["https:/", "api." + "github.com", "gists"].join("/");
+
+  function showToast(msg, isErr = false) {
+    const t = document.getElementById("toast");
+    t.textContent = msg; t.style.background = isErr ? "#ef4444" : "#10b981"; t.style.display = "block";
+    setTimeout(() => { t.style.display = "none"; }, 2600);
+  }
+
+  async function deriveKey(password, salt) {
+    const km = await crypto.subtle.importKey("raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveKey"]);
+    return crypto.subtle.deriveKey({ name: "PBKDF2", salt, iterations: 100000, hash: "SHA-256" }, km, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
+  }
+
+  async function encryptText(text, password) {
+    const salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12));
+    const key = await deriveKey(password, salt);
+    const enc = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, new TextEncoder().encode(text));
+    const packed = new Uint8Array(28 + enc.byteLength);
+    packed.set(salt, 0); packed.set(iv, 16); packed.set(new Uint8Array(enc), 28);
+    let bin = ""; for (let i = 0; i < packed.length; i++) bin += String.fromCharCode(packed[i]);
+    return btoa(bin);
+  }
+
+  async function decryptText(base64, password) {
+    const bin = atob(base64), raw = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) raw[i] = bin.charCodeAt(i);
+    const key = await deriveKey(password, raw.slice(0, 16));
+    const dec = await crypto.subtle.decrypt({ name: "AES-GCM", iv: raw.slice(16, 28) }, key, raw.slice(28));
+    return new TextDecoder().decode(dec);
+  }
+
+  async function unlockVault() {
+    const pass = document.getElementById("masterPass").value;
+    if (!pass) return showToast("Введите мастер-пароль", true);
+    currentPassword = pass;
+    const localEnc = localStorage.getItem("vault_enc");
+    if (localEnc) {
+      try { vaultData = JSON.parse(await decryptText(localEnc, currentPassword)); }
+      catch (e) { currentPassword = ""; return showToast("Неверный мастер-пароль!", true); }
+    } else { vaultData = []; await saveLocal(); }
+    document.getElementById("lockScreen").classList.add("hidden");
+    document.getElementById("mainScreen").classList.remove("hidden");
+    document.getElementById("addBtn").classList.remove("hidden");
+    renderItems();
+  }
+
+  function lockVault() {
+    currentPassword = ""; vaultData = []; revealedIds.clear();
+    document.getElementById("masterPass").value = "";
+    document.getElementById("lockScreen").classList.remove("hidden");
+    document.getElementById("mainScreen").classList.add("hidden");
+    document.getElementById("addBtn").classList.add("hidden");
+  }
+
+  async function saveLocal() {
+    const enc = await encryptText(JSON.stringify(vaultData), currentPassword);
+    localStorage.setItem("vault_enc", enc); return enc;
+  }
+
+  function openSettings() {
+    document.getElementById("ghToken").value = localStorage.getItem("gh_token") || "";
+    document.getElementById("ghGistId").value = localStorage.getItem("gh_gist_id") || "";
+    document.getElementById("settingsModal").classList.add("open");
+  }
+
+  function saveSettings() {
+    localStorage.setItem("gh_token", document.getElementById("ghToken").value.trim());
+    localStorage.setItem("gh_gist_id", document.getElementById("ghGistId").value.trim());
+    closeModal("settingsModal"); showToast("Настройки сохранены");
+  }
+
+  async function syncToGist() {
+    const token = localStorage.getItem("gh_token"), gistId = localStorage.getItem("gh_gist_id");
+    if (!token || !gistId) return openSettings();
+    try {
+      const enc = await saveLocal();
+      const res = await fetch(GIST_API + "/" + gistId, {
+        method: "PATCH",
+        headers: { "Authorization": "token " + token, "Accept": "application/vnd.github.v3+json", "Content-Type": "application/json" },
+        body: JSON.stringify({ files: { "vault.enc": { content: enc } } })
+      });
+      if (!res.ok) throw new Error();
+      showToast("Сохранено в GitHub Gist ☁️");
+    } catch (e) { showToast("Ошибка выгрузки в Gist", true); }
+  }
+
+  async function syncFromGist() {
+    const token = localStorage.getItem("gh_token"), gistId = localStorage.getItem("gh_gist_id");
+    if (!token || !gistId) return openSettings();
+    try {
+      const res = await fetch(GIST_API + "/" + gistId, {
+        headers: { "Authorization": "token " + token, "Accept": "application/vnd.github.v3+json" }
+      });
+      if (!res.ok) throw new Error();
+      const data = await res.json();
+      const content = data.files && data.files["vault.enc"] ? data.files["vault.enc"].content : "";
+      if (!content || content === "empty") return showToast("В Gist пока пусто", true);
+      vaultData = JSON.parse(await decryptText(content, currentPassword));
+      localStorage.setItem("vault_enc", content); renderItems(); showToast("Загружено из GitHub Gist ☁️");
+    } catch (e) { showToast("Ошибка загрузки (проверьте пароль/токен)", true); }
+  }
+  async function importBookmarks(event) {
+    const file = event.target.files[0]; if (!file) return;
+    const doc = new DOMParser().parseFromString(await file.text(), "text/html");
+    let added = 0;
+    doc.querySelectorAll("a").forEach(a => {
+      const url = a.getAttribute("href") || "", name = a.textContent.trim() || url;
+      if (!url.startsWith("http")) return;
+      let folder = "Закладки"; const dl = a.closest("dl");
+      if (dl && dl.previousElementSibling && dl.previousElementSibling.tagName === "H3") folder = dl.previousElementSibling.textContent.trim();
+      if (!vaultData.some(item => item.url === url && item.name === name)) {
+        vaultData.unshift({ id: crypto.randomUUID(), name, tag: folder, login: "", pass: "", token: "", uid: "", url }); added++;
+      }
+    });
+    await saveLocal(); renderItems(); showToast("Импортировано закладок: " + added); event.target.value = "";
+  }
+
+  function openEditor(id = null) {
+    document.getElementById("editId").value = id || "";
+    document.getElementById("editorTitle").textContent = id ? "Редактировать" : "Новая запись";
+    const item = id ? vaultData.find(x => x.id === id) : {};
+    ["Name", "Tag", "Login", "Pass", "Token", "Uid", "Url"].forEach(k => {
+      document.getElementById("f" + k).value = item[k.toLowerCase()] || "";
+    });
+    document.getElementById("editorModal").classList.add("open");
+  }
+
+  function closeModal(id) { document.getElementById(id).classList.remove("open"); }
+
+  async function saveItem() {
+    const id = document.getElementById("editId").value;
+    const obj = {
+      id: id || crypto.randomUUID(),
+      name: document.getElementById("fName").value.trim() || "Без названия",
+      tag: document.getElementById("fTag").value.trim(),
+      login: document.getElementById("fLogin").value.trim(),
+      pass: document.getElementById("fPass").value.trim(),
+      token: document.getElementById("fToken").value.trim(),
+      uid: document.getElementById("fUid").value.trim(),
+      url: document.getElementById("fUrl").value.trim()
+    };
+    if (id) { const idx = vaultData.findIndex(x => x.id === id); if (idx > -1) vaultData[idx] = obj; }
+    else vaultData.unshift(obj);
+    await saveLocal(); closeModal("editorModal"); renderItems(); showToast("Сохранено локально");
+  }
+
+  async function deleteItem(id) {
+    if (!confirm("Удалить эту запись?")) return;
+    vaultData = vaultData.filter(x => x.id !== id);
+    await saveLocal(); renderItems(); showToast("Удалено");
+  }
+
+  function copyByIndex(id, field) {
+    const item = vaultData.find(x => x.id === id); if (!item || !item[field]) return;
+    navigator.clipboard.writeText(item[field]); showToast("Скопировано (очистка через 30с)");
+    setTimeout(() => navigator.clipboard.writeText("").catch(() => {}), 30000);
+  }
+
+  function toggleReveal(id) {
+    if (revealedIds.has(id)) revealedIds.delete(id); else revealedIds.add(id);
+    renderItems();
+  }
+
+  function escHtml(s) {
+    return String(s).replace(/[&<>"']/g, m => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#039;" }[m]));
+  }
+
+  function renderField(id, fieldKey, label, val, secret = false, revealed = false) {
+    if (!val) return "";
+    const disp = (secret && !revealed) ? "••••••••••••" : escHtml(val);
+    return '<div class="field-row"><div class="field-info"><span class="field-label">' + label + '</span><span class="field-val">' + disp + '</span></div><button class="secondary sm" onclick="copyByIndex(\'' + id + '\',\'' + fieldKey + '\')">Копия</button></div>';
+  }
+
+  function renderItems() {
+    const q = document.getElementById("searchInput").value.toLowerCase();
+    const filtered = vaultData.filter(x => (x.name + " " + x.tag + " " + x.login + " " + x.uid + " " + x.url).toLowerCase().includes(q));
+    document.getElementById("counter").textContent = "Записей: " + filtered.length;
+    document.getElementById("itemsList").innerHTML = filtered.map(item => {
+      const rev = revealedIds.has(item.id);
+      const tag = item.tag ? '<span class="tag">' + escHtml(item.tag) + '</span>' : '';
+      const link = item.url ? '<a class="ext-link" href="' + escHtml(item.url) + '" target="_blank">🔗 Открыть сайт</a>' : '';
+      return '<div class="card"><div class="row between"><div><strong>' + escHtml(item.name) + '</strong>' + tag + '</div><div class="row"><button class="secondary sm" onclick="toggleReveal(\'' + item.id + '\')">' + (rev ? '🙈' : '👁️') + '</button><button class="secondary sm" onclick="openEditor(\'' + item.id + '\')">✏️</button><button class="danger sm" onclick="deleteItem(\'' + item.id + '\')">🗑️</button></div></div>' +
+        renderField(item.id, "login", "Логин", item.login) +
+        renderField(item.id, "pass", "Пароль", item.pass, true, rev) +
+        renderField(item.id, "token", "Токен / Ключ", item.token, true, rev) +
+        renderField(item.id, "uid", "ID", item.uid) + link + '</div>';
+    }).join("") || '<p style="color:var(--muted); text-align:center;">Записей пока нет</p>';
+  }
+</script>
+</body>
+</html>
